@@ -7,6 +7,7 @@
 #include<string>
 #include<vector>
 #include<sstream>
+#include<fstream>
 #include<iostream>
 
 struct TokenizedRequests{
@@ -37,8 +38,6 @@ bool parserequest( const char buf[], ssize_t n, TokenizedRequests &s){
 
 			if(tokens.size() == 3){
 
-				std::cout<<"\n3 tokens available\n";
-
 				s.method = tokens[0] ;	
 				s.path = tokens[1] ;
 				s.version = tokens[2] ;
@@ -50,6 +49,31 @@ bool parserequest( const char buf[], ssize_t n, TokenizedRequests &s){
 	return false;
 }
 
+
+std::string make_response(const std::string& status, const std::string& contentType, const std::string& body){
+
+	return "HTTP/1.1 " + status + "\r\n" 
+		+ "Content-Length: " + std::to_string(body.size()) + "\r\n"
+		+ "Content-Type: " + contentType + "\r\n"
+		+ "Connection: close\r\n"
+		+ "\r\n"
+		+ body;
+}
+
+bool readfile(const std::string& filename, std::string& body){
+
+	std::ifstream ifs(filename, std::ios::binary);
+
+	if(!ifs) return false;
+
+	std::ostringstream oss;
+	oss << ifs.rdbuf();
+
+	body = oss.str();
+
+	return true;
+
+}
 
 
 
@@ -115,24 +139,34 @@ int main(){
 			
 			std::cout.write(buf, n);
 
-		}else
-			continue;
-
-		TokenizedRequests tr;
-		std::string response;
-
-		if(parserequest(buf, n, tr)){
-
-			response = "HTTP/1.1 200 OK\r\n\r\nHello";
-
-			std::cout<<tr.method<<'\n'<<tr.path<<'\n'<<tr.version<<'\n';			
 		}else{
-			response = "HTTP/1.1 400 Bad Request\r\n\r\nHello";
+			close(clientfd);
+
+			if( n < 0) perror("read");
+
+			continue;
 		}
 
-		
+		TokenizedRequests tr;
+		std::string body;
+		std::string response;
+	
+		if(parserequest(buf, n, tr)){	
+			
+			std::string filename;
 
-		
+			if(tr.path == "/") filename = "www/index.html";
+			else if(tr.path == "/about") filename = "www/about.html";
+
+			if(readfile(filename, body)) response = make_response("200 OK","text/html", body);
+			else response = make_response("404 Not Found","text/plain", "Not found");
+	
+		}else{
+
+			response = make_response("400 Bad Request","text/plain", "Bad request");
+
+
+		}	
 
 		ssize_t writesize = write( clientfd, response.data(), response.size());
 
