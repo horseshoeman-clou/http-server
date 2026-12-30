@@ -8,6 +8,7 @@
 #include<vector>
 #include<sstream>
 #include<fstream>
+#include<thread>
 #include<iostream>
 
 struct TokenizedRequests{
@@ -75,6 +76,55 @@ bool readfile(const std::string& filename, std::string& body){
 
 }
 
+void handleclient(int clientfd){
+
+		char buf[4096];
+		ssize_t n = read(clientfd, buf, sizeof(buf));
+
+		if( n > 0 ){
+			
+			std::cout.write(buf, n);
+
+		}else{
+			close(clientfd);
+
+			if( n < 0) perror("read");
+
+			return;
+		}
+
+		TokenizedRequests tr;
+		std::string body;
+		std::string response;
+	
+		if(parserequest(buf, n, tr)){	
+			
+			std::string filename;
+
+			if(tr.path == "/") filename = "www/index.html";
+			else if(tr.path == "/about") filename = "www/about.html";
+
+			if(readfile(filename, body)) response = make_response("200 OK","text/html", body);
+			else response = make_response("404 Not Found","text/plain", "Not found");
+	
+		}else{
+
+			response = make_response("400 Bad Request","text/plain", "Bad request");
+
+
+		}	
+
+		ssize_t writesize = write( clientfd, response.data(), response.size());
+
+		if( writesize == -1){
+			
+			perror("write");
+
+		}else
+			std::cout<<writesize<<std::endl;
+
+		close(clientfd);
+	}
 
 
 int main(){
@@ -132,51 +182,6 @@ int main(){
 			std::cout<<"client connected\n"<<clientfd<<std::endl;
 		}
 
-		char buf[4096];
-		ssize_t n = read(clientfd, buf, sizeof(buf));
-
-		if( n > 0 ){
-			
-			std::cout.write(buf, n);
-
-		}else{
-			close(clientfd);
-
-			if( n < 0) perror("read");
-
-			continue;
-		}
-
-		TokenizedRequests tr;
-		std::string body;
-		std::string response;
-	
-		if(parserequest(buf, n, tr)){	
-			
-			std::string filename;
-
-			if(tr.path == "/") filename = "www/index.html";
-			else if(tr.path == "/about") filename = "www/about.html";
-
-			if(readfile(filename, body)) response = make_response("200 OK","text/html", body);
-			else response = make_response("404 Not Found","text/plain", "Not found");
-	
-		}else{
-
-			response = make_response("400 Bad Request","text/plain", "Bad request");
-
-
-		}	
-
-		ssize_t writesize = write( clientfd, response.data(), response.size());
-
-		if( writesize == -1){
-			
-			perror("write");
-
-		}else
-			std::cout<<writesize<<std::endl;
-
-		close(clientfd);
+		std::thread(handleclient, clientfd).detach();
 	}
 }
