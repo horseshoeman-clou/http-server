@@ -9,6 +9,7 @@
 #include<sstream>
 #include<fstream>
 #include<thread>
+#include<csignal>
 #include<iostream>
 
 struct TokenizedRequests{
@@ -158,7 +159,7 @@ int main(){
 	}
 
 
-	if( listen( sockfd, 10) == -1){
+	if( listen( sockfd, SOMAXCONN) == -1){
 
 		perror("listen");
 		exit(1);
